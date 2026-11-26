@@ -45,14 +45,15 @@
 | id | 이름 | 내용 |
 |---|---|---|
 | index | 인덱스 | 페이지 목차, 리스트·퓨처로그·회고 모음, 중요(*) 기록 모아보기 |
-| daily | 데일리 | 빠른 기록(rapid log), 완료·이월·놓아주기, 아래에 작은 칸(widgets) |
+| daily | 데일리 | 빠른 기록(rapid log), 완료·이월·놓아주기, 아래에 작은 칸(widgets). 한 달 넘게 백업이 없으면 오늘 페이지에 백업 권유 칸 |
+| year | 올해 돌아보기 | 1년 기분 점 달력, 달별 끝낸 일, 그해 만년다이어리·회고. 10~12월(과 1월)에는 "새해 준비" 칸 |
 | diary | 만년다이어리 | 월-일 기준, 해마다 한 칸씩 쌓임. 입력하면 자동 저장 |
 | weekly | 위클리 | 월~일 한 주 보기 |
 | monthly | 먼슬리 | 폰은 날짜 목록, 상세 모드는 7칸 달력 |
-| future | 퓨처로그 | 6개월 단위 계획. 원하는 날의 데일리로 보낼 수 있음 |
+| future | 퓨처로그 | 6개월 단위 계획, 또는 한 해 열두 달 보기(`fyear`). 원하는 날의 데일리로 보낼 수 있음 |
 | habits | 습관 | 폰은 최근 7일, 상세 모드는 한 달 표. 숫자 없음 |
 | mood | 기분 | 1~5단계, 동그라미가 차는 정도(conic-gradient)로 표시 |
-| mandal | 만다라트 | 9×9. 폰은 핵심 3×3 → 세부 목표 3×3 순서로 들어감 |
+| mandal | 만다라트 | 9×9. 폰은 핵심 3×3 → 세부 목표 3×3 순서로 들어감. 이름(`title`)이 있고, "새로 시작"하면 지금 것은 보관함(`S.mandals.archive`)으로 |
 | lists | 리스트 | 이름 붙인 목록들 |
 | review | 회고 | 월별 3칸(좋았던 것 / 아쉬웠던 것 / 다음 달에 해볼 것). 자동 저장 |
 | dump | 브레인 덤프 | 자유 텍스트 하나. 자동 저장 |
@@ -89,6 +90,8 @@ S.lists = { lists:[{id,name,items:[{id,text,done}]}] }
 S.mood['YYYY-MM-DD'] = 1..5
 S.reviews['YYYY-MM'] = { good?, meh?, next? }
 S.dump = { text }
+S.mandals = { archive:[{id, savedAt, title, center, subs}] }
+S.settings.lastBackup / since / backupSnooze  (백업 알림, ms)
 ```
 
 ## 저장 방식
@@ -114,6 +117,16 @@ S.dump = { text }
 - 웹 → 앱: `AndroidBridge.saveBackup(name, json)` (안드로이드 "다른 이름으로 저장")
 - 앱 → 웹: 뒤로 가기 때 `window.bujoBack()`(true면 앱이 닫히지 않음), 알림은 `window.bujoToast(msg)`
 - 백업 불러오기는 웹의 `<input type=file>`을 `onShowFileChooser`가 받아 처리합니다.
+- 백업 저장이 끝나면 앱이 `window.bujoBackupDone()`을 불러 마지막 백업 날짜를 남깁니다.
+
+### 홈 화면 위젯 (1.1.0)
+
+- `TodayWidget.java`(AppWidgetProvider), `TodayWidgetService.java`(목록), `WidgetStore.java`(SharedPreferences `mylog_widget`)
+- 기록 원본은 WebView의 localStorage에 있어서 위젯이 직접 읽지 못합니다. 그래서
+  - 웹 → 앱: 날짜 문서가 바뀔 때마다 `widgetSync()`가 오늘~모레 목록을 `AndroidBridge.updateWidget(json)`으로 보냅니다.
+  - 위젯에서 체크 → `WidgetStore.toggle()`이 위젯 목록을 바로 바꾸고 `pending`에 쌓습니다.
+  - 앱이 열리거나 돌아오면 웹의 `applyWidgetChanges()`가 `AndroidBridge.takeWidgetChanges()`로 가져가 원본에 반영합니다(`onResume`이 `window.bujoWidgetChanged()`도 부름).
+- 위젯에는 체크할 수 있는 항목(할 일, 알아볼 것, 완료 체크 사용자 기호)과 일정만 나옵니다.
 
 ## 알아둘 점
 

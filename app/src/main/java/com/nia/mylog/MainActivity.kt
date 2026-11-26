@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
                     ?: error("no stream")
             }.isSuccess
             toastInPage(if (ok) "백업 파일을 저장했어요" else "백업 파일을 저장하지 못했어요")
+            // 백업한 날을 기억해서 한 달 뒤에 "백업해 둘까요?"를 다시 띄워요.
+            if (ok) web.evaluateJavascript("window.bujoBackupDone && window.bujoBackupDone()", null)
         }
 
     // 백업 불러오기: 웹 화면의 파일 선택 버튼이 이 화면을 열어요.
@@ -141,6 +143,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 위젯에서 체크한 것을 앱 기록에 반영해요. (앱이 막 켜질 때는 화면 쪽이 직접 가져가요)
+        if (::web.isInitialized) {
+            web.evaluateJavascript("window.bujoWidgetChanged && window.bujoWidgetChanged()", null)
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
@@ -159,6 +169,17 @@ class MainActivity : ComponentActivity() {
 
     /** 웹 화면에서 부르는 함수들 */
     inner class Bridge {
+        /** 오늘~모레 목록을 받아서 홈 화면 위젯을 다시 그려요. */
+        @JavascriptInterface
+        fun updateWidget(json: String) {
+            WidgetStore.saveSnapshot(applicationContext, json)
+            TodayWidget.refreshAll(applicationContext)
+        }
+
+        /** 위젯에서 체크한 것들을 넘겨주고 비워요. */
+        @JavascriptInterface
+        fun takeWidgetChanges(): String = WidgetStore.takePending(applicationContext)
+
         @JavascriptInterface
         fun saveBackup(fileName: String, json: String) {
             runOnUiThread {

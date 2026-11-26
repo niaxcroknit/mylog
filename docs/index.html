@@ -166,6 +166,21 @@ h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em;line-height:1.3
 .idx{display:flex;flex-direction:column}
 .idxrow{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px dotted var(--faint);text-align:left;font-size:15.5px}
 .idxrow i{font-style:normal;color:var(--muted);font-size:13px;min-width:2ch;text-align:right}
+.ygrid{display:grid;grid-template-columns:30px repeat(31,minmax(0,1fr));gap:3px 1px;align-items:center;margin-top:8px}
+.ygrid .ym{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.ygrid .dh{font-size:9px;color:var(--faint);text-align:center;line-height:1}
+.ygrid i{display:block;aspect-ratio:1;position:relative}
+.ygrid i.e::after{content:"";position:absolute;inset:36%;border-radius:50%;background:var(--faint);opacity:.45}
+.ygrid i .mdot{position:absolute;inset:6%;width:auto;height:auto;border-width:1px}
+.ydone summary{cursor:pointer;padding:10px 0;font-weight:700;border-bottom:1px solid var(--line);list-style:none}
+.ydone summary::-webkit-details-marker{display:none}
+.ydone summary::before{content:"›";display:inline-block;width:18px;transition:transform .15s}
+.ydone[open] summary::before{transform:rotate(90deg)}
+.ydone .wl{margin:8px 0 10px}
+.ydone .yd{font-weight:500;color:var(--muted);margin-right:4px}
+.m3.ro .mc{cursor:default}
+.panel .act{background:var(--page)}
+.iconbtn[disabled]{opacity:.25;cursor:default}
 .whrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .whrow .iconbtn{color:var(--faint)}
 #qaTypes{flex:none;padding-block:2px}
@@ -433,8 +448,8 @@ window.addEventListener('resize', () => {
 });
 
 /* ---------- data ---------- */
-const SIMPLE = ['lists','mood','reviews','dump'];
-const blankSimple = () => ({lists:{lists:[]}, mood:{}, reviews:{}, dump:{text:''}});
+const SIMPLE = ['lists','mood','reviews','dump','mandals'];
+const blankSimple = () => ({lists:{lists:[]}, mood:{}, reviews:{}, dump:{text:''}, mandals:{archive:[]}});
 const blankS = () => ({days:{}, future:{items:[], del:[]}, habits:{list:[], log:{}}, settings:{types:[]}, mandal:null, diary:{}, ...blankSimple()});
 function normalizeS(v){
   const n = blankS(); if (!v || typeof v !== 'object') return n;
@@ -481,7 +496,7 @@ function partFromDoc(id, raw){
   if (id === 'future') return {items:Array.isArray(v.items) ? v.items : [], del:v.del || []};
   if (id === 'habits') return {list:v.list || [], log:v.log || {}};
   if (SIMPLE.includes(id)) return v;
-  if (id === 'mandal') return Array.isArray(v.subs) ? {center:v.center || '', subs:v.subs} : null;
+  if (id === 'mandal') return Array.isArray(v.subs) ? {center:v.center || '', subs:v.subs, title:v.title || ''} : null;
   if (id.startsWith('diary-')) return v.days || {};
   if (id === 'settings') { const st = {types:v.types || [], hidden:v.hidden || []}; for (const f of ['pages','widgets','pairs']) if (v[f]) st[f] = v[f]; return st; }
   if (isDay(id) && Array.isArray(v.entries)) return {entries:v.entries, del:v.del || []};
@@ -489,7 +504,7 @@ function partFromDoc(id, raw){
 }
 const bodyOf = k => {
   if (SIMPLE.includes(k)) return S[k];
-  if (k === 'mandal') return {center:M().center, subs:M().subs};
+  if (k === 'mandal') return {center:M().center, subs:M().subs, title:M().title || ''};
   if (k.startsWith('diary-')) return {days:S.diary[k.slice(6)] || {}};
   if (k === 'settings') { const st = S.settings, b = {types:st.types || [], hidden:st.hidden || []}; for (const f of ['pages','widgets','pairs']) if (st[f]) b[f] = st[f]; return b; }
   if (k === 'future') return {items:S.future.items, del:(S.future.del || []).slice(-300)};
@@ -528,7 +543,7 @@ let legacyDirty = false, dirty = new Set();
 try { const d = localStorage.getItem(LSD); if (d === null) legacyDirty = true; else dirty = new Set(JSON.parse(d)); } catch(e) {}
 const saveDirty = () => { try { localStorage.setItem(LSD, JSON.stringify([...dirty])); } catch(e) {} };
 const setSync = on => { const el = document.getElementById('sync'); if (el) el.textContent = on ? (dirty.size ? '동기화 중…' : '계정에 동기화됨') : (window.claude?.use ? '이 기기에 저장 · 다시 연결 중' : '이 기기에 저장'); };
-function persist(k){ saveLocal(); dirty.add(k); awaiting.delete(k); saveDirty(); if (!col) return setSync(false); pending[k] = true; flush(k); }
+function persist(k){ saveLocal(); dirty.add(k); awaiting.delete(k); saveDirty(); if (isDay(k)) widgetSync(); if (!col) return setSync(false); pending[k] = true; flush(k); }
 async function flush(k){
   if (inflight[k] || !col) return; inflight[k] = true; setSync(true);
   try {
@@ -599,6 +614,9 @@ window.addEventListener('online', () => { if (!col) connect(); else flushAll(); 
 
 /* ---------- state & helpers ---------- */
 let mfocus = -1, dmd = todayKey().slice(5), dyear = Number(todayKey().slice(0,4));
+// year review: in January you mostly want to look back at last year
+let ryear = Number(todayKey().slice(0,4)) - (todayKey().slice(5,7) === '01' ? 1 : 0);
+let fyear = null, mview = null;
 let tab = 'daily', cur = todayKey(), month = cur.slice(0,7), fstart = cur.slice(0,7), hmonth = cur.slice(0,7), type = 'task', pri = false;
 const dayOf = k => (S.days[k] ||= {entries:[]});
 const find = (k,id) => (S.days[k]?.entries || []).find(e => e.id === id);
@@ -706,6 +724,7 @@ const addHabitForm = () => {
 const PAGES = [
   {id:'index', name:'인덱스', desc:'저널 목차, 중요 표시한 기록 모아보기'},
   {id:'daily', name:'데일리', desc:'오늘 할 일·일정·메모'},
+  {id:'year', name:'올해 돌아보기', desc:'한 해의 기분·끝낸 일·다이어리 모아보기'},
   {id:'diary', name:'만년다이어리', desc:'같은 날짜를 해마다 한 줄씩'},
   {id:'weekly', name:'위클리', desc:'한 주를 한눈에'},
   {id:'monthly', name:'먼슬리', desc:'한 달 달력'},
@@ -726,8 +745,14 @@ const WIDGETS = [
 const pname = id => PAGES.find(p => p.id === id)?.name || id;
 function pageList(){
   const saved = S.settings.pages;
-  if (saved) { const ids = saved.map(p => p.id); return [...(ids.includes('index') ? [] : [{id:'index', on:true}]), ...saved.filter(p => PAGES.some(x => x.id === p.id)), ...PAGES.filter(p => p.id !== 'index' && !ids.includes(p.id)).map(p => ({id:p.id, on:false}))]; }
-  const has = {index:1, daily:1, diary:1, monthly:1, future:S.future.items.length, habits:S.habits.list.length, mandal:!!S.mandal};
+  if (saved) {
+    const ids = saved.map(p => p.id);
+    const out = [...(ids.includes('index') ? [] : [{id:'index', on:true}]), ...saved.filter(p => PAGES.some(x => x.id === p.id)), ...PAGES.filter(p => !['index','year'].includes(p.id) && !ids.includes(p.id)).map(p => ({id:p.id, on:false}))];
+    // new in 1.1: the year review page arrives switched on, right after the daily page
+    if (!ids.includes('year')) { const at = out.findIndex(p => p.id === 'daily'); out.splice(at < 0 ? 0 : at + 1, 0, {id:'year', on:true}); }
+    return out;
+  }
+  const has = {index:1, year:1, daily:1, diary:1, monthly:1, future:S.future.items.length, habits:S.habits.list.length, mandal:!!S.mandal};
   return PAGES.map(p => ({id:p.id, on:!!has[p.id]}));
 }
 function widgetList(){
@@ -776,6 +801,7 @@ function vDaily(){
     }
     a += '</div>';
   }
+  if (isToday) a += backupNudge();
   const wl = dailyWidgets(cur);
   if (!spread) a += wl;
   const m = cur.slice(0,7);
@@ -803,9 +829,18 @@ function vMonthly(){
 }
 
 function vFuture(){
+  if (fyear) {
+    const ms = Array.from({length:12}, (_, i) => `${fyear}-${pad(i + 1)}`);
+    const head = `<div class="phead"><div class="bar"><button class="iconbtn" data-act="fprev" aria-label="이전 해">‹</button><h2>${fyear}년 열두 달</h2><button class="iconbtn" data-act="fnext" aria-label="다음 해">›</button></div>
+      <div class="bar" style="padding-top:6px"><span class="muted" style="font-size:13px">한 해 계획을 달마다 적어 둬요</span><button class="pill" data-act="fsix">6개월씩 보기</button></div></div>`;
+    if (spread) return {a: head + `<div class="fgrid">${ms.slice(0,6).map(fbox).join('')}</div>`,
+      b: `<div class="phead"><div class="bar"><h2 style="color:var(--muted);font-weight:500;font-size:15px">${fyear}년 7월부터</h2></div></div><div class="fgrid">${ms.slice(6).map(fbox).join('')}</div>`, fa:`${fyear}년`, fb:`${fyear}년`};
+    return {a: head + `<div class="fgrid ${detail ? 'two' : ''}">${ms.map(fbox).join('')}</div>`, b:'', fa:`${fyear}년`};
+  }
   const months = Array.from({length:6}, (_, i) => addMonths(fstart, i));
   const range = `${Number(months[0].slice(5))}월 – ${Number(months[5].slice(5))}월`;
-  const head = `<div class="phead"><div class="bar"><button class="iconbtn" data-act="fprev" aria-label="이전 6개월">‹</button><h2>${range}</h2><button class="iconbtn" data-act="fnext" aria-label="다음 6개월">›</button></div></div>`;
+  const head = `<div class="phead"><div class="bar"><button class="iconbtn" data-act="fprev" aria-label="이전 6개월">‹</button><h2>${range}</h2><button class="iconbtn" data-act="fnext" aria-label="다음 6개월">›</button></div>
+    <div class="bar" style="padding-top:6px"><span></span><button class="pill" data-act="fyear" data-y="${fstart.slice(0,4)}">${fstart.slice(0,4)}년 열두 달 보기</button></div></div>`;
   if (spread) return {a: head + `<div class="fgrid">${months.slice(0,3).map(fbox).join('')}</div>`,
     b: `<div class="phead"><div class="bar"><h2 style="color:var(--muted);font-weight:500;font-size:15px">이어서</h2></div></div><div class="fgrid">${months.slice(3).map(fbox).join('')}</div>`, fa:'퓨처로그', fb:'퓨처로그'};
   return {a: head + `<div class="fgrid ${detail ? 'two' : ''}">${months.map(fbox).join('')}</div>`, b:'', fa:'퓨처로그'};
@@ -841,33 +876,81 @@ function vHabits(){
 /* ---------- mandalart ---------- */
 const POS = [0,1,2,3,5,6,7,8];
 const mcell = (label, cls, attrs, ph) => `<button class="mc ${cls}" ${attrs}>${label ? esc(label) : `<span class="ph">${ph}</span>`}</button>`;
-function grid3(kind, si, solo){
-  const m = M(); let h = `<div class="m3 ${solo ? 'solo' : ''}">`;
+function grid3(kind, si, solo, m = M(), ro = false){
+  let h = `<div class="m3 ${solo ? 'solo' : ''} ${ro ? 'ro' : ''}">`;
   for (let p = 0; p < 9; p++) {
-    if (p === 4) { h += kind === 'core' ? mcell(m.center, 'core', 'data-act="medit" data-w="c"', '핵심 목표') : mcell(m.subs[si].title, 'subt', `data-act="medit" data-w="s" data-i="${si}"`, `목표 ${si+1}`); continue; }
+    const at = x => ro ? 'tabindex="-1"' : x;
+    if (p === 4) { h += kind === 'core' ? mcell(m.center, 'core', at('data-act="medit" data-w="c"'), '핵심 목표') : mcell(m.subs[si].title, 'subt', at(`data-act="medit" data-w="s" data-i="${si}"`), `목표 ${si+1}`); continue; }
     const i = POS[POS.indexOf(p)] === p ? POS.indexOf(p) : 0;
-    if (kind === 'core') h += mcell(m.subs[i].title, 'subt', `data-act="${solo ? 'mfocus' : 'medit'}" data-w="s" data-i="${i}"`, `목표 ${i+1}`);
-    else { const a = m.subs[si].actions[i]; h += mcell(a.text, a.done ? 'done' : '', `data-act="medit" data-w="a" data-i="${si}" data-j="${i}"`, '실천'); }
+    if (kind === 'core') h += mcell(m.subs[i].title, 'subt', at(`data-act="${solo ? 'mfocus' : 'medit'}" data-w="s" data-i="${i}"`), `목표 ${i+1}`);
+    else { const a = m.subs[si].actions[i]; h += mcell(a.text, a.done ? 'done' : '', at(`data-act="medit" data-w="a" data-i="${si}" data-j="${i}"`), '실천'); }
   }
   return h + '</div>';
 }
 function subProgress(s){ const n = s.actions.filter(a => a.text).length, d = s.actions.filter(a => a.text && a.done).length; return {n, d}; }
+const mandalHasContent = m => !!(m && (m.center || m.subs.some(s => s.title || s.actions.some(a => a.text))));
+const nextGoalTitle = () => { const t = todayKey(), y = Number(t.slice(0,4)); return `${Number(t.slice(5,7)) >= 10 ? y + 1 : y} 목표`; };
+function mandalTools(){
+  const arch = S.mandals.archive;
+  return `<div class="bar" style="padding-top:6px"><span></span><span style="display:flex;gap:6px">${arch.length ? '<button class="pill" data-act="marchive">보관함</button>' : ''}<button class="pill" data-act="mnew">새로 시작</button></span></div>`;
+}
+function vMandalArchive(){
+  const arch = S.mandals.archive;
+  if (mview === 'list') {
+    const rows = arch.slice().reverse().map(a => `<button class="dyr" data-act="mopen" data-id="${a.id}"><b>${esc(a.title || '만다라트')} · ${a.savedAt.slice(0,10).replace(/-/g,'.')} 보관</b><span>${esc(a.center || '핵심 목표 없음')}</span></button>`).join('');
+    return {a:`<div class="phead"><div class="bar"><button class="iconbtn" data-act="mback" aria-label="지금 만다라트로">‹</button><h2 style="flex:1">보관한 만다라트</h2></div></div>${rows || '<p class="quiet">보관한 만다라트가 없어요.</p>'}`, b:'', fa:'만다라트 보관함'};
+  }
+  const a = arch.find(x => x.id === mview);
+  if (!a) { mview = null; return vMandal(); }
+  let g = '<div class="m9">'; for (let p = 0; p < 9; p++) g += p === 4 ? grid3('core', 0, false, a, true) : grid3('sub', POS.indexOf(p), false, a, true); g += '</div>';
+  return {a:`<div class="phead"><div class="bar"><button class="iconbtn" data-act="mback" aria-label="보관함으로">‹</button><h2 style="flex:1">${esc(a.title || '만다라트')}</h2></div></div>${g}
+    <p class="muted" style="font-size:13px;margin:10px 0 8px">보관한 만다라트는 읽기만 할 수 있어요.</p><button class="act" data-act="mrestore" data-id="${a.id}">이 만다라트를 다시 꺼내 쓰기</button>`, b:'', fa:'만다라트 보관함'};
+}
+function openNewMandal(){
+  const cur_ = M(), def = nextGoalTitle();
+  root.innerHTML = `<div class="scrim" data-s="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="새 만다라트"><div class="in"><div class="grab"></div>
+    <h2 style="font-size:17px">새 만다라트 시작하기</h2>
+    <div class="row"><input id="mTitle" class="field" maxlength="30" value="${esc(def)}" aria-label="새 만다라트 이름"><button class="btn" data-s="go">시작</button></div>
+    <p class="muted" style="margin:0;font-size:13.5px">${mandalHasContent(cur_) ? `지금 만다라트${cur_.title ? `(${esc(cur_.title)})` : ''}는 보관함에 그대로 남아요. 언제든 다시 꺼낼 수 있어요.` : '빈 만다라트로 시작해요.'}</p>
+  </div></div>`;
+  root.hidden = false;
+  const inp = root.querySelector('#mTitle'); inp.focus();
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') root.querySelector('[data-s="go"]').click(); });
+  root.onclick = ev => {
+    const b = ev.target.closest('[data-s]'); if (!b) return;
+    if (b.dataset.s === 'close') return closeSheet();
+    const title = inp.value.trim() || def, old = M();
+    if (mandalHasContent(old)) { S.mandals.archive.push({id:uid(), savedAt:new Date().toISOString(), title:old.title || '', center:old.center, subs:clone(old.subs)}); persist('mandals'); }
+    S.mandal = {...blankMandal(), title}; persist('mandal');
+    mfocus = -1; mview = null; closeSheet(); goTab('mandal'); toast(`${title} 만다라트를 시작했어요`);
+  };
+}
+function restoreMandal(id, btn){
+  const a = S.mandals.archive.find(x => x.id === id); if (!a) return;
+  if (!btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = '한 번 더 누르면 꺼내요 (지금 것은 보관함으로)'; return; }
+  const old = M();
+  S.mandals.archive = S.mandals.archive.filter(x => x.id !== id);
+  if (mandalHasContent(old)) S.mandals.archive.push({id:uid(), savedAt:new Date().toISOString(), title:old.title || '', center:old.center, subs:clone(old.subs)});
+  S.mandal = {title:a.title || '', center:a.center, subs:clone(a.subs)};
+  persist('mandals'); persist('mandal'); mview = null; mfocus = -1; render(); resetScroll(); toast('만다라트를 다시 꺼냈어요');
+}
 function vMandal(){
-  const m = M();
+  if (mview) return vMandalArchive();
+  const m = M(), mtitle = esc(m.title || '만다라트');
   const progress = m.subs.map((s, i) => { const {n, d} = subProgress(s); return `<div class="prog"><div><button data-act="mfocus" data-i="${i}" style="text-align:left;font-weight:700">${s.title ? esc(s.title) : `<span style="color:var(--faint);font-weight:400">목표 ${i+1}</span>`}</button><span style="color:var(--faint)">›</span></div></div>`; }).join('');
   const hint = '<p class="muted" style="font-size:13px;margin:10px 0 0">칸을 눌러 적어요. 실천 칸은 다시 눌러 완료(×)로 표시할 수 있어요. 다 채우지 않아도 괜찮아요.</p>';
   if (detail) {
     let g = '<div class="m9">';
     for (let p = 0; p < 9; p++) g += p === 4 ? grid3('core', 0, false) : grid3('sub', POS.indexOf(p), false);
     g += '</div>';
-    return {a:`<div class="phead"><div class="bar"><h2>만다라트</h2><span style="color:var(--muted);font-size:13px">${m.center ? esc(m.center) : '핵심 목표를 가운데에'}</span></div></div>${g}${hint}`,
+    return {a:`<div class="phead"><div class="bar"><h2>${mtitle}</h2><span style="color:var(--muted);font-size:13px">${m.center ? esc(m.center) : '핵심 목표를 가운데에'}</span></div>${mandalTools()}</div>${g}${hint}`,
       b:`<div class="phead"><div class="bar"><h2>세부 목표</h2></div></div><div class="panel">${progress}</div>`, fa:'만다라트', fb:'세부 목표'};
   }
   if (mfocus >= 0) {
     const s = m.subs[mfocus];
     return {a:`<div class="phead"><div class="bar"><button class="iconbtn" data-act="mback" aria-label="전체 목표로">‹</button><h2 style="flex:1">${s.title ? esc(s.title) : `목표 ${mfocus+1}`}</h2></div></div>${grid3('sub', mfocus, true)}${hint}`, b:'', fa:'만다라트'};
   }
-  return {a:`<div class="phead"><div class="bar"><h2>만다라트</h2></div></div>${grid3('core', 0, true)}<p class="muted" style="font-size:13px;margin:10px 0 0">가운데에 핵심 목표, 둘레에 세부 목표 8개를 적어요. 세부 목표를 누르면 실천 8칸이 열려요.</p><div class="panel">${progress}</div>`, b:'', fa:'만다라트'};
+  return {a:`<div class="phead"><div class="bar"><h2>${mtitle}</h2></div>${mandalTools()}</div>${grid3('core', 0, true)}<p class="muted" style="font-size:13px;margin:10px 0 0">가운데에 핵심 목표, 둘레에 세부 목표 8개를 적어요. 세부 목표를 누르면 실천 8칸이 열려요.</p><div class="panel">${progress}</div>`, b:'', fa:'만다라트'};
 }
 function openMandalSheet(w, i, j){
   const m = M(), a = w === 'a' ? m.subs[i].actions[j] : null;
@@ -1074,6 +1157,90 @@ book.addEventListener('input', e => {
 });
 
 /* ---------- settings: choose and order pages ---------- */
+/* ---------- year review: everything from one year, gathered without scores ---------- */
+const DAY = 86400000;
+function vYear(){
+  const y = ryear, t = todayKey(), cy = Number(t.slice(0,4)), cm = Number(t.slice(5,7)), ny = y + 1;
+  const head = `<div class="phead"><div class="bar"><button class="iconbtn" data-act="yprev" aria-label="이전 해">‹</button><h2>${y}년 돌아보기</h2><button class="iconbtn" data-act="ynext" aria-label="다음 해" ${y >= cy ? 'disabled' : ''}>›</button></div></div>`;
+  // mood: a row per month, a dot per day
+  let grid = `<div class="ygrid" role="img" aria-label="${y}년 기분 달력"><span></span>`;
+  for (let d = 1; d <= 31; d++) grid += `<span class="dh">${[1,10,20,31].includes(d) ? d : ''}</span>`;
+  let moods = 0;
+  for (let m = 1; m <= 12; m++) {
+    const mk = `${y}-${pad(m)}`, n = daysIn(mk);
+    grid += `<span class="ym">${m}월</span>`;
+    for (let d = 1; d <= 31; d++) {
+      const v = d <= n ? S.mood[`${mk}-${pad(d)}`] : null;
+      if (v) moods++;
+      grid += d > n ? '<i class="x"></i>' : v ? `<i>${mdot(v)}</i>` : '<i class="e"></i>';
+    }
+  }
+  grid += '</div>';
+  const moodHTML = `<div class="section-title">기분</div>${moods ? grid + `<div class="moodlegend">${MOODS.map(m => `<span>${mdot(m.v)}${m.n}</span>`).join('')}</div>` : '<p class="quiet" style="margin-top:4px">기분을 남긴 날이 생기면 여기에 한 해가 그려져요.</p>'}`;
+  // finished things, month by month
+  const done = {};
+  for (const k of Object.keys(S.days).sort()) if (k.startsWith(y + '-')) for (const e of S.days[k].entries) if (togg(e) && e.state === 'done') (done[k.slice(5,7)] ||= []).push([k, e]);
+  const doneHTML = `<div class="section-title">끝낸 일</div>${Object.keys(done).length ? Object.keys(done).sort().map(mm => `<details class="ydone"><summary>${Number(mm)}월</summary><ul class="wl">${done[mm].map(([k, e]) => `<li><i>×</i><span><b class="yd">${Number(k.slice(8))}일</b> ${esc(e.text)}</span></li>`).join('')}</ul></details>`).join('') : '<p class="quiet" style="margin-top:4px">끝낸 일이 생기면 달마다 모여요.</p>'}`;
+  // that year's lines in the perpetual diary
+  const lines = [];
+  for (const mm of Object.keys(S.diary).sort()) for (const dd of Object.keys(S.diary[mm]).sort()) { const tx = S.diary[mm][dd][y]; if (tx) lines.push([mm, dd, tx]); }
+  const diaryHTML = `<div class="section-title">만년다이어리</div>${lines.length ? lines.map(([mm, dd, tx]) => `<button class="dyr" data-act="dgo" data-md="${mm}-${dd}" data-y="${y}" data-tab="diary"><b>${Number(mm)}월 ${Number(dd)}일</b><span>${esc(trunc(tx, 140))}</span></button>`).join('') : '<p class="quiet" style="margin-top:4px">이 해에 쓴 만년다이어리가 여기 모여요.</p>'}`;
+  const rv = Object.keys(S.reviews).filter(m => m.startsWith(y + '-')).sort();
+  const rvHTML = rv.length ? `<div class="section-title">회고</div>${rv.map(m => { const r = S.reviews[m]; return `<button class="dyr" data-act="rgo" data-m="${m}"><b>${Number(m.slice(5))}월 회고</b><span>${esc(trunc(r.good || r.next || r.meh || '', 100))}</span></button>`; }).join('')}` : '';
+  const season = (y === cy && cm >= 10) || (y === cy - 1 && cm === 1);
+  const prep = season ? `<div class="panel"><h4>${ny}년 준비</h4><p class="muted" style="margin:0 0 10px">새해 계획은 퓨처로그 열두 달에, 큰 목표는 새 만다라트에 적어 봐요.</p>
+    <div class="acts"><button class="act" data-act="ygo-future" data-y="${ny}">${ny} 퓨처로그</button><button class="act" data-act="mnew">${ny} 만다라트</button></div></div>` : '';
+  if (spread) return {a: head + moodHTML + diaryHTML, b: `<div class="phead"><div class="bar"><h2>끝낸 일과 회고</h2></div></div>` + prep + doneHTML + rvHTML, fa:`${y}년 돌아보기`, fb:`${y}년`};
+  return {a: head + prep + moodHTML + doneHTML + diaryHTML + rvHTML, b:'', fa:`${y}년 돌아보기`};
+}
+
+/* ---------- monthly backup reminder (only where records live on this device) ---------- */
+const fmtDay = ms => keyOf(new Date(ms)).replace(/-/g, '.');
+function backupDue(){
+  if (window.claude) return false;
+  const st = S.settings, now = Date.now();
+  if (!st.since) { st.since = now; persist('settings'); return false; }
+  if (Object.keys(S.days).length < 3 || now < (st.backupSnooze || 0)) return false;
+  return now - (st.lastBackup || st.since) > 30 * DAY;
+}
+function backupNudge(){
+  if (!backupDue()) return '';
+  const lb = S.settings.lastBackup;
+  return `<div class="panel"><h4>백업해 둘까요?</h4><p class="muted" style="margin:0 0 10px">${lb ? `마지막 백업이 ${fmtDay(lb)}이에요.` : '아직 백업 파일을 저장한 적이 없어요.'} 폰을 바꾸거나 잃어버려도 기록을 되살릴 수 있어요.</p>
+    <div class="acts"><button class="act" data-act="bk-save">백업 파일 저장</button><button class="act" data-act="bk-later">다음에</button></div></div>`;
+}
+function markBackup(){ S.settings.lastBackup = Date.now(); delete S.settings.backupSnooze; persist('settings'); render(); }
+window.bujoBackupDone = () => markBackup();
+
+/* ---------- Android home screen widget: send today's list, pick up checks made on the widget ---------- */
+let wT;
+function widgetSync(){
+  if (!(window.AndroidBridge && window.AndroidBridge.updateWidget)) return;
+  clearTimeout(wT);
+  wT = setTimeout(() => {
+    const t = todayKey(), days = {};
+    for (let i = 0; i < 3; i++) {
+      const k = addDays(t, i);
+      days[k] = (S.days[k]?.entries || []).filter(e => (e.state === 'open' || e.state === 'done') && (togg(e) || e.type === 'event'))
+        .map(e => ({id:e.id, text:e.text, sym:sigOf({...e, state:'open'}), state:e.state, toggle:togg(e), pri:!!e.pri}));
+    }
+    try { window.AndroidBridge.updateWidget(JSON.stringify({today:t, days})); } catch(e) {}
+  }, 250);
+}
+function applyWidgetChanges(){
+  if (!(window.AndroidBridge && window.AndroidBridge.takeWidgetChanges)) return;
+  let ch = []; try { ch = JSON.parse(window.AndroidBridge.takeWidgetChanges() || '[]'); } catch(e) {}
+  const touched = new Set();
+  for (const c of ch) {
+    const e = find(c.date, c.id);
+    if (e && ['open','done'].includes(e.state) && ['open','done'].includes(c.state) && e.state !== c.state) { e.state = c.state; touched.add(c.date); }
+  }
+  for (const k of touched) persist(k);
+  if (touched.size) render();
+  widgetSync();
+}
+window.bujoWidgetChanged = applyWidgetChanges;
+
 /* ---------- index ---------- */
 function vIndex(){
   const on = enabled().filter(id => id !== 'index');
@@ -1132,11 +1299,11 @@ async function exportBackup(){
   if (!window.claude) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], {type:'application/json'})); a.download = name;
     document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000);
-    toast('백업 파일을 저장했어요'); return;
+    markBackup(); toast('백업 파일을 저장했어요'); return;
   }
   let dl = null; try { dl = window.claude?.use ? await window.claude.use('downloads') : null; } catch(e) {}
   if (dl) {
-    try { await dl.save({filename:name, data:json}); toast('백업 파일을 저장했어요'); return; }
+    try { await dl.save({filename:name, data:json}); markBackup(); toast('백업 파일을 저장했어요'); return; }
     catch(e) { if (e && e.code === 'declined') return; if (e && e.code === 'rate_limited') return toast('잠시 뒤에 다시 눌러 주세요'); }
   }
   const box = root.querySelector('#importBox'); if (!box) return;
@@ -1186,7 +1353,7 @@ function openSettings(){
     <p class="muted" style="margin:0 0 4px;font-size:13px">노트를 펼쳐 볼 때 왼쪽 페이지 옆에 함께 둘 페이지를 골라요.</p>
     ${enabled().map(id => { const pr = (S.settings.pairs || {})[id] || ''; return `<div class="kv pairrow"><span>${pname(id)}</span><select class="field sel" data-pair="${id}" aria-label="${pname(id)} 오른쪽 페이지"><option value="">자동</option>${enabled().filter(x => x !== id).map(x => `<option value="${x}" ${pr === x ? 'selected' : ''}>${pname(x)}</option>`).join('')}</select></div>`; }).join('')}
     <div class="section-title">백업</div>
-    <p class="muted" style="margin:0 0 4px;font-size:13px">모든 기록을 파일 하나로 저장하거나, 저장해 둔 파일에서 되살려요.</p>
+    <p class="muted" style="margin:0 0 4px;font-size:13px">모든 기록을 파일 하나로 저장하거나, 저장해 둔 파일에서 되살려요.${window.claude ? '' : ` ${S.settings.lastBackup ? `마지막 백업: ${fmtDay(S.settings.lastBackup)}` : '아직 백업한 적이 없어요.'}`}</p>
     <div class="acts"><button class="act" data-s="export">백업 파일 저장</button><button class="act" data-s="import">백업 불러오기</button></div>
     <input type="file" id="importFile" accept=".json,application/json" hidden>
     <div id="importBox"></div>
@@ -1202,7 +1369,7 @@ function openSettings(){
     if (s === 'import') return root.querySelector('#importFile').click();
     if (s === 'import-go') return importBackup(pendingImport);
     if (s === 'import-no') { pendingImport = null; root.querySelector('#importBox').innerHTML = ''; return; }
-    if (s === 'copy') { const ta = root.querySelector('#backupTxt'); const done = () => toast('복사했어요'); try { navigator.clipboard.writeText(ta.value).then(done, () => { ta.select(); }); } catch(e) { ta.select(); } return; }
+    if (s === 'copy') { const ta = root.querySelector('#backupTxt'); const done = () => { S.settings.lastBackup = Date.now(); persist('settings'); toast('복사했어요'); }; try { navigator.clipboard.writeText(ta.value).then(done, () => { ta.select(); }); } catch(e) { ta.select(); } return; }
   };
   /* drag by the ≡ handle (mouse, finger or pen) */
   let drag = null;
@@ -1264,7 +1431,7 @@ function openSettings(){
 
 /* ---------- render ---------- */
 const bodyA = document.getElementById('bodyA'), bodyB = document.getElementById('bodyB');
-const VIEWS = {index:vIndex, daily:vDaily, diary:vDiary, weekly:vWeekly, monthly:vMonthly, future:vFuture, habits:vHabits, mood:vMood, mandal:vMandal, lists:vLists, review:vReview, dump:vDump, search:vSearch};
+const VIEWS = {year:vYear, index:vIndex, daily:vDaily, diary:vDiary, weekly:vWeekly, monthly:vMonthly, future:vFuture, habits:vHabits, mood:vMood, mandal:vMandal, lists:vLists, review:vReview, dump:vDump, search:vSearch};
 function render(){
   const keep = {}; book.querySelectorAll('.pbody input[id], .pbody textarea[id]').forEach(i => keep[i.id] = i.value);
   const act = document.activeElement && book.contains(document.activeElement) ? document.activeElement.id : null;
@@ -1311,8 +1478,19 @@ book.addEventListener('click', e => {
     case 'today': cur = todayKey(); reset = true; break;
     case 'mprev': month = addMonths(month,-1); reset = true; break;
     case 'mnext': month = addMonths(month,1); reset = true; break;
-    case 'fprev': fstart = addMonths(fstart,-6); reset = true; break;
-    case 'fnext': fstart = addMonths(fstart,6); reset = true; break;
+    case 'fprev': if (fyear) fyear--; else fstart = addMonths(fstart,-6); reset = true; break;
+    case 'fnext': if (fyear) fyear++; else fstart = addMonths(fstart,6); reset = true; break;
+    case 'fyear': fyear = Number(b.dataset.y); reset = true; break;
+    case 'fsix': fstart = `${fyear}-01`; fyear = null; reset = true; break;
+    case 'ygo-future': fyear = Number(b.dataset.y); tab = 'future'; reset = true; break;
+    case 'yprev': ryear--; reset = true; break;
+    case 'ynext': ryear++; reset = true; break;
+    case 'mnew': return openNewMandal();
+    case 'marchive': mview = 'list'; mfocus = -1; reset = true; break;
+    case 'mopen': mview = b.dataset.id; reset = true; break;
+    case 'mrestore': return restoreMandal(b.dataset.id, b);
+    case 'bk-save': exportBackup(); return;
+    case 'bk-later': S.settings.backupSnooze = Date.now() + 14 * DAY; persist('settings'); toast('2주 뒤에 다시 알려 드릴게요'); break;
     case 'hprev': hmonth = addMonths(hmonth,-1); break;
     case 'hnext': hmonth = addMonths(hmonth,1); break;
     case 'goto': cur = b.dataset.k; tab = 'daily'; reset = true; break;
@@ -1359,7 +1537,7 @@ book.addEventListener('click', e => {
     case 'release': { const x = find(k,id); if (!x) return; x.state = 'released'; persist(k); toast('놓아줬어요'); break; }
     case 'release-all': { const l = openTasks(); for (const [kk,x] of l) { x.state = 'released'; persist(kk); } showPast = false; toast('지난 할 일을 모두 놓아줬어요'); break; }
     case 'mfocus': mfocus = +b.dataset.i; if (detail) return openMandalSheet('s', mfocus, 0); reset = true; break;
-    case 'mback': mfocus = -1; reset = true; break;
+    case 'mback': if (mview && mview !== 'list') mview = 'list'; else if (mview) mview = null; else mfocus = -1; reset = true; break;
     case 'medit': return openMandalSheet(b.dataset.w, +b.dataset.i || 0, +b.dataset.j || 0);
     case 'dprev': dmd = mdShift(dmd, -1); reset = true; break;
     case 'dnext': dmd = mdShift(dmd, 1); reset = true; break;
@@ -1594,7 +1772,7 @@ book.addEventListener('touchend', e => {
   if (!quick || Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
   const n = dx < 0 ? 1 : -1;
   const turn = {daily:() => cur = addDays(cur, n), weekly:() => cur = addDays(cur, 7 * n), monthly:() => month = addMonths(month, n), mood:() => moodMonth = addMonths(moodMonth, n),
-    diary:() => dmd = mdShift(dmd, n), habits:() => hmonth = addMonths(hmonth, n), review:() => rmonth = addMonths(rmonth, n), future:() => fstart = addMonths(fstart, 6 * n)}[tab];
+    diary:() => dmd = mdShift(dmd, n), habits:() => hmonth = addMonths(hmonth, n), review:() => rmonth = addMonths(rmonth, n), future:() => { if (fyear) fyear += n; else fstart = addMonths(fstart, 6 * n); }, year:() => ryear += n}[tab];
   if (!turn) return;
   turn(); render(); resetScroll();
   book.classList.remove('turn-l','turn-r'); void book.offsetWidth; book.classList.add(n > 0 ? 'turn-l' : 'turn-r');
@@ -1608,15 +1786,16 @@ function checkToday(){
   if (dmd === lastToday.slice(5)) { dmd = t.slice(5); dyear = Number(t.slice(0,4)); }
   if (month === lastToday.slice(0,7)) month = t.slice(0,7);
   if (hmonth === lastToday.slice(0,7)) hmonth = t.slice(0,7);
-  lastToday = t; render();
+  lastToday = t; render(); widgetSync();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkToday(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkToday(); applyWidgetChanges(); } });
 window.addEventListener('focus', checkToday);
 setInterval(checkToday, 60000);
 
 layout();
 render();
 connect();
+applyWidgetChanges();
 })();
 </script>
 

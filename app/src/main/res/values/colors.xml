@@ -3,4 +3,7 @@
     <color name="paper">#FFFFFF</color>
     <color name="ink">#000000</color>
     <color name="dot">#C9C9C9</color>
+    <color name="muted">#444444</color>
+    <color name="faint">#7A7A7A</color>
+    <color name="line">#E2E2E2</color>
 </resources>
