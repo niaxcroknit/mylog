@@ -33,6 +33,12 @@ class MainActivity : ComponentActivity() {
     private var pendingBackup: String? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
+    // 위젯의 + 버튼이나 앱 아이콘 바로가기로 열렸을 때 화면이 가져갈 할 일 ("quickadd")
+    @Volatile private var launchAction: String? = null
+
+    private fun actionOf(i: Intent?): String? =
+        if (i?.action == TodayWidget.ACTION_QUICK_ADD) "quickadd" else null
+
     // 백업 저장: 안드로이드의 "다른 이름으로 저장" 화면을 열어요.
     private val createBackup =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -138,9 +144,20 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        launchAction = actionOf(intent)
+
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
             web.loadUrl("https://$APP_HOST/assets/index.html")
         }
+    }
+
+    // 앱이 이미 열려 있을 때 위젯의 + 버튼이나 바로가기를 누른 경우
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val action = actionOf(intent) ?: return
+        launchAction = action
+        web.evaluateJavascript("window.bujoLaunch && window.bujoLaunch()", null)
     }
 
     override fun onResume() {
@@ -169,6 +186,14 @@ class MainActivity : ComponentActivity() {
 
     /** 웹 화면에서 부르는 함수들 */
     inner class Bridge {
+        /** 바로가기로 열렸으면 그 할 일을 한 번만 넘겨줘요. */
+        @JavascriptInterface
+        fun takeLaunchAction(): String {
+            val a = launchAction ?: ""
+            launchAction = null
+            return a
+        }
+
         /** 오늘~모레 목록을 받아서 홈 화면 위젯을 다시 그려요. */
         @JavascriptInterface
         fun updateWidget(json: String) {

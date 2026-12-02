@@ -1240,6 +1240,13 @@ function applyWidgetChanges(){
   widgetSync();
 }
 window.bujoWidgetChanged = applyWidgetChanges;
+/* Android: opened from the widget's + button or the app-icon shortcut → go straight to writing today */
+function handleLaunch(){
+  if (!(window.AndroidBridge && window.AndroidBridge.takeLaunchAction)) return;
+  let a = ''; try { a = window.AndroidBridge.takeLaunchAction() || ''; } catch(e) {}
+  if (a === 'quickadd') openQuickAdd(todayKey());
+}
+window.bujoLaunch = handleLaunch;
 
 /* ---------- index ---------- */
 function vIndex(){
@@ -1796,6 +1803,7 @@ layout();
 render();
 connect();
 applyWidgetChanges();
+handleLaunch();
 })();
 </script>
 

@@ -127,6 +127,7 @@ S.settings.lastBackup / since / backupSnooze  (백업 알림, ms)
   - 위젯에서 체크 → `WidgetStore.toggle()`이 위젯 목록을 바로 바꾸고 `pending`에 쌓습니다.
   - 앱이 열리거나 돌아오면 웹의 `applyWidgetChanges()`가 `AndroidBridge.takeWidgetChanges()`로 가져가 원본에 반영합니다(`onResume`이 `window.bujoWidgetChanged()`도 부름).
 - 위젯에는 체크할 수 있는 항목(할 일, 알아볼 것, 완료 체크 사용자 기호)과 일정만 나옵니다.
+- (1.1.1) 위젯의 `+`와 앱 아이콘 바로가기(`res/xml/shortcuts.xml`)는 `com.nia.mylog.QUICK_ADD` 액션으로 MainActivity(singleTop)를 엽니다. 웹의 `handleLaunch()`가 `AndroidBridge.takeLaunchAction()`으로 받아 `openQuickAdd(todayKey())`를 띄웁니다. 앱이 이미 열려 있으면 `onNewIntent`가 `window.bujoLaunch()`를 부릅니다.
 
 ## 알아둘 점
 
