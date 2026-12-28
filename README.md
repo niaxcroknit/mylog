@@ -4,7 +4,7 @@
 
 - **웹에서 바로 쓰기**: https://niaxcroknit.github.io/mylog/
 - **안드로이드 앱**: 이 저장소가 그대로 안드로이드 스튜디오 프로젝트예요 (패키지 이름 `com.nia.mylog`)
-- **개인정보처리방침**: [마이로그 개인정보처리방침](https://app.notion.com/p/4054235ad3ee80cf9ec0df8bc6ff88cf)
+- **개인정보처리방침**: [마이로그 개인정보처리방침](https://niaxcroknit.github.io/mylog/privacy.html)
 - **문의**: kimseohappiness@gmail.com
 
 ```
@@ -67,7 +67,7 @@ mylog/
 
 | 항목 | 답 |
 |---|---|
-| 개인정보처리방침 | `https://app.notion.com/p/4054235ad3ee80cf9ec0df8bc6ff88cf` |
+| 개인정보처리방침 | `https://niaxcroknit.github.io/mylog/privacy.html` |
 | 앱 액세스 권한 | 모든 기능을 별도 제한 없이 사용 가능 |
 | 광고 | 예 (1.2부터 하단 배너, AdMob) · 광고 ID 예 |
 | 콘텐츠 등급 | 카테고리 **기타(유틸리티, 생산성 등)** → 질문 모두 **아니요** |

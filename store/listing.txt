@@ -54,7 +54,7 @@ A6 노트 비율의 깔끔한 흑백 화면. 휴대폰에서는 한 장으로 �
 이메일: kimseohappiness@gmail.com
 
 [개인정보처리방침 URL]
-https://app.notion.com/p/4054235ad3ee80cf9ec0df8bc6ff88cf
+https://niaxcroknit.github.io/mylog/privacy.html
 
 [이번 버전의 새로운 기능] (500자 이내) — 1.1.1
 · 홈 화면 위젯에 + 버튼이 생겼어요. 누르면 바로 오늘 기록을 적을 수 있어요
