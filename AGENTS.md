@@ -111,7 +111,7 @@ S.settings.lastBackup / since / backupSnooze  (백업 알림, ms)
 
 ## 안드로이드 앱
 
-저장소 루트가 안드로이드 스튜디오 프로젝트입니다. 앱은 인터넷 권한이 없고, 화면은 `app/src/main/assets/index.html`입니다.
+저장소 루트가 안드로이드 스튜디오 프로젝트입니다. 인터넷은 하단 배너 광고(AdBar.java, 1.2부터)에만 쓰고, 화면은 `app/src/main/assets/index.html`입니다.
 
 - `MainActivity.kt`: WebView + `WebViewAssetLoader`(`https://appassets.androidplatform.net/assets/index.html`)
 - 웹 → 앱: `AndroidBridge.saveBackup(name, json)` (안드로이드 "다른 이름으로 저장")

@@ -17,8 +17,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // 업데이트를 올릴 때마다 versionCode는 1씩 올리고, versionName은 사람이 읽는 버전 이름이에요.
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
     }
 
     buildTypes {
@@ -27,6 +27,10 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+
+    buildFeatures {
+        buildConfig = true   // ▶ 실행이면 테스트 광고, 출시용이면 진짜 광고
     }
 
     compileOptions {
@@ -42,6 +46,8 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.google.android.gms:play-services-ads:25.5.0")   // 하단 배너 광고
+    implementation("androidx.fragment:fragment:1.8.9")   // 광고 SDK가 옛 버전을 끌고 와서 새 버전으로 맞춰요(출시 빌드 검사 통과용)
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.webkit:webkit:1.12.1")

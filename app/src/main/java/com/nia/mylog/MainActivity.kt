@@ -30,6 +30,7 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
 
     private lateinit var web: WebView
+    private lateinit var adBar: AdBar
     private var pendingBackup: String? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
@@ -73,10 +74,13 @@ class MainActivity : ComponentActivity() {
 
         web = WebView(this)
         web.setBackgroundColor(paper)
-        setContentView(web)
+        // [앱 화면 / 배너 광고]를 위아래로 나눠요. 글을 쓰는 동안은 광고가 숨어요.
+        adBar = AdBar.attach(this, web, web, AD_UNIT, "true", paper, false)
+        val screen = adBar.column()
+        setContentView(screen)
 
         // 상태 표시줄, 내비게이션 바, 키보드에 화면이 가려지지 않게 여백을 줘요.
-        ViewCompat.setOnApplyWindowInsetsListener(web) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(screen) { v, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or
                     WindowInsetsCompat.Type.displayCutout() or
@@ -162,10 +166,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::adBar.isInitialized) adBar.resume()
         // 위젯에서 체크한 것을 앱 기록에 반영해요. (앱이 막 켜질 때는 화면 쪽이 직접 가져가요)
         if (::web.isInitialized) {
             web.evaluateJavascript("window.bujoWidgetChanged && window.bujoWidgetChanged()", null)
         }
+    }
+
+    override fun onPause() {
+        adBar.pause()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -176,6 +186,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         fileCallback?.onReceiveValue(null)
         fileCallback = null
+        adBar.destroy()
         web.destroy()
         super.onDestroy()
     }
@@ -220,6 +231,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** 진짜 배너 광고 단위 ID (AdMob). 출시용 빌드에서만 쓰고, ▶로 실행하면 테스트 광고가 나와요. */
+        const val AD_UNIT = "ca-app-pub-2486517051650098/5261139223"
         const val APP_HOST = "appassets.androidplatform.net"
     }
 }
